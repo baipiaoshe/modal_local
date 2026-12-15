@@ -1,0 +1,33 @@
+# ==============================================================================
+# 备选开源前端：一键启动 Open WebUI 对接 Modal 远程大模型
+# 使用前提：
+#   1. 已安装 Docker / Docker Desktop
+#   2. 已完成 .env 配置（特别是 MODAL_API_BASE_URL 与 VLLM_API_KEY）
+# 启动命令：
+#   docker compose -f docker-compose.open-webui.yml up -d
+# 访问地址：
+#   http://localhost:3000
+# ==============================================================================
+
+services:
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    container_name: modal-open-webui
+    ports:
+      - "3000:8080"
+    env_file:
+      - .env
+    environment:
+      # 自动把 .env 中的 Modal 地址与密钥映射到 Open WebUI 的 OpenAI 连接配置
+      - OPENAI_API_BASE_URL=${MODAL_API_BASE_URL}
+      - OPENAI_API_KEY=${VLLM_API_KEY:-EMPTY}
+      # 本地演示免登录，方便录视频直接进入聊天界面（公网部署请改为 True！）
+      - WEBUI_AUTH=False
+      # 禁用内置 Ollama 探测，减少无用报错日志
+      - ENABLE_OLLAMA_API=False
+    volumes:
+      - open-webui-data:/app/backend/data
+    restart: unless-stopped
+
+volumes:
+  open-webui-data:

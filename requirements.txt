@@ -1,0 +1,13 @@
+# Modal CLI & SDK（用于把代码部署到 Modal 远程 GPU）
+modal>=1.0.0
+
+# 读取本地 .env 配置
+python-dotenv>=1.0.1
+
+# OpenAI 官方 SDK（用于 scripts/test_api.py 命令行测试）
+openai>=1.65.0
+
+# 本地开源聊天机器人 Web 前端代理服务
+fastapi>=0.115.0
+uvicorn[standard]>=0.34.0
+httpx>=0.28.0

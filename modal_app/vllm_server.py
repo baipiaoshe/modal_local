@@ -1,0 +1,183 @@
+"""
+Modal 远程 L4 GPU + vLLM OpenAI 兼容推理服务。
+
+特点：
+- 使用单张 NVIDIA L4 (24GB 显存)，按秒计费，闲置超过 SCALEDOWN_WINDOW 自动缩容到 0（不扣费）
+- 挂载持久化 Volume（hf-cache & vllm-cache），避免每次冷启动重复下载权重
+- 完整兼容 OpenAI `/v1/chat/completions` 和 `/v1/models` 接口，可直接对接 Open WebUI / Cherry Studio / 本项目内置前端
+- 自动读取本地 `.env` 参数并通过 Modal Secret 安全注入容器（修改模型或参数无需重建镜像）
+
+常用命令：
+    # 1. 临时开发调试（终端关闭后服务停止，适合边看日志边调参）
+    modal serve modal_app/vllm_server.py
+
+    # 2. 长期部署（生成固定公网 URL，无人访问时自动缩容到 0 不花钱）
+    modal deploy modal_app/vllm_server.py
+"""
+
+import os
+from pathlib import Path
+
+import modal
+
+# 本地执行 modal serve / deploy 时加载项目根目录的 .env
+if modal.is_local():
+    try:
+        from dotenv import load_dotenv
+
+        load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+    except ImportError:
+        pass
+
+MINUTES = 60
+VLLM_PORT = 8000
+HF_CACHE_DIR = "/root/.cache/huggingface"
+VLLM_CACHE_DIR = "/root/.cache/vllm"
+
+
+def _env(key: str, default: str, allow_empty: bool = False) -> str:
+    if key not in os.environ:
+        return default
+    value = os.environ[key].strip()
+    if value == "" and not allow_empty:
+        return default
+    return value
+
+
+# 部署期静态配置（决定 App 名、GPU 规格和缩容窗口）
+MODAL_APP_NAME = _env("MODAL_APP_NAME", "qwen-l4-demo")
+MODAL_GPU = _env("MODAL_GPU", "L4")
+SCALEDOWN_WINDOW = int(_env("SCALEDOWN_WINDOW", "180"))
+
+# 运行期参数：在本地打包进 Modal Secret 注入远程容器，保证远程容器与本地 .env 保持一致，
+# 同时不把 VLLM_API_KEY / HF_TOKEN 写死进 Docker 镜像层。
+# (默认值, 是否允许在 .env 中显式留空)
+RUNTIME_KEYS: dict[str, tuple[str, bool]] = {
+    "MODEL_NAME": ("Qwen/Qwen3.5-9B", False),
+    "SERVED_MODEL_NAME": ("qwen3.5-9b", False),
+    "MAX_MODEL_LEN": ("8192", False),
+    "GPU_MEMORY_UTILIZATION": ("0.90", False),
+    "KV_CACHE_DTYPE": ("auto", False),
+    "LANGUAGE_MODEL_ONLY": ("true", False),
+    "REASONING_PARSER": ("qwen3", True),
+    "VLLM_FAST_BOOT": ("true", False),
+    "VLLM_API_KEY": ("", True),
+    "HF_TOKEN": ("", True),
+}
+
+SECRETS: list[modal.Secret] = []
+if modal.is_local():
+    runtime_secret_payload = {
+        key: _env(key, default, allow_empty=allow_empty)
+        for key, (default, allow_empty) in RUNTIME_KEYS.items()
+    }
+    SECRETS = [modal.Secret.from_dict(runtime_secret_payload)]
+
+# 构建 vLLM 容器镜像（首次部署会自动构建并云端缓存，后续部署秒级完成）
+vllm_image = (
+    modal.Image.from_registry(
+        "nvidia/cuda:12.8.0-devel-ubuntu22.04", add_python="3.12"
+    )
+    .entrypoint([])
+    .uv_pip_install(
+        "vllm>=0.17.0",
+        "huggingface-hub[hf_transfer]>=0.30.0",
+        "transformers>=4.51.0",
+    )
+    .env(
+        {
+            "HF_HUB_ENABLE_HF_TRANSFER": "1",
+            "HF_HOME": HF_CACHE_DIR,
+            "VLLM_CACHE_ROOT": VLLM_CACHE_DIR,
+        }
+    )
+)
+
+# 持久化存储卷：缓存模型权重和 vLLM 编译产物，大幅加快冷启动
+hf_cache_vol = modal.Volume.from_name("hf-cache", create_if_missing=True)
+vllm_cache_vol = modal.Volume.from_name("vllm-cache", create_if_missing=True)
+
+app = modal.App(MODAL_APP_NAME)
+
+
+def _is_true(value: str) -> bool:
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+@app.function(
+    image=vllm_image,
+    gpu=MODAL_GPU,
+    scaledown_window=SCALEDOWN_WINDOW,
+    timeout=15 * MINUTES,
+    volumes={
+        HF_CACHE_DIR: hf_cache_vol,
+        VLLM_CACHE_DIR: vllm_cache_vol,
+    },
+    secrets=SECRETS,
+)
+@modal.concurrent(max_inputs=32)
+@modal.web_server(port=VLLM_PORT, startup_timeout=15 * MINUTES)
+def serve():
+    import subprocess
+
+    model_name = _env("MODEL_NAME", RUNTIME_KEYS["MODEL_NAME"][0])
+    served_model_name = _env("SERVED_MODEL_NAME", RUNTIME_KEYS["SERVED_MODEL_NAME"][0])
+    max_model_len = _env("MAX_MODEL_LEN", RUNTIME_KEYS["MAX_MODEL_LEN"][0])
+    gpu_mem_util = _env(
+        "GPU_MEMORY_UTILIZATION", RUNTIME_KEYS["GPU_MEMORY_UTILIZATION"][0]
+    )
+    kv_cache_dtype = _env("KV_CACHE_DTYPE", RUNTIME_KEYS["KV_CACHE_DTYPE"][0])
+    language_model_only = _is_true(
+        _env("LANGUAGE_MODEL_ONLY", RUNTIME_KEYS["LANGUAGE_MODEL_ONLY"][0])
+    )
+    reasoning_parser = _env(
+        "REASONING_PARSER", RUNTIME_KEYS["REASONING_PARSER"][0], allow_empty=True
+    )
+    fast_boot = _is_true(_env("VLLM_FAST_BOOT", RUNTIME_KEYS["VLLM_FAST_BOOT"][0]))
+    api_key = _env("VLLM_API_KEY", "", allow_empty=True)
+
+    cmd = [
+        "vllm",
+        "serve",
+        model_name,
+        "--host",
+        "0.0.0.0",
+        "--port",
+        str(VLLM_PORT),
+        "--served-model-name",
+        served_model_name,
+        "--tensor-parallel-size",
+        "1",
+        "--max-model-len",
+        max_model_len,
+        "--gpu-memory-utilization",
+        gpu_mem_util,
+        "--uvicorn-log-level",
+        "info",
+    ]
+
+    if kv_cache_dtype and kv_cache_dtype.lower() != "auto":
+        cmd.extend(["--kv-cache-dtype", kv_cache_dtype])
+
+    if language_model_only:
+        cmd.append("--language-model-only")
+
+    if reasoning_parser:
+        cmd.extend(["--reasoning-parser", reasoning_parser])
+
+    if fast_boot:
+        # 跳过 CUDA Graph 捕获，换取更快的 Serverless 冷启动
+        cmd.append("--enforce-eager")
+
+    if api_key:
+        cmd.extend(["--api-key", api_key])
+
+    # 日志打印启动命令时自动脱敏 API Key
+    safe_cmd = [
+        "***" if i > 0 and cmd[i - 1] == "--api-key" else arg
+        for i, arg in enumerate(cmd)
+    ]
+    print("[vLLM] Starting OpenAI-compatible server on Modal GPU...")
+    print("[vLLM] Command:", " ".join(safe_cmd))
+
+    subprocess.Popen(cmd)
