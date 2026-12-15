@@ -47,7 +47,7 @@ downloader_image = (
     .pip_install("huggingface-hub[hf_transfer]>=0.30.0")
     .env(
         {
-            "HF_HUB_ENABLE_HF_TRANSFER": "1",
+            "HF_XET_HIGH_PERFORMANCE": "1",
             "HF_HOME": HF_CACHE_DIR,
         }
     )

@@ -61,8 +61,12 @@ RUNTIME_KEYS: dict[str, tuple[str, bool]] = {
     "HF_TOKEN": ("", True),
 }
 
+CONTAINER_KEY_MAP = {
+    "VLLM_FAST_BOOT": "MODAL_FAST_BOOT",
+}
+
 runtime_secret_payload = {
-    key: _env(key, default, allow_empty=allow_empty)
+    CONTAINER_KEY_MAP.get(key, key): _env(key, default, allow_empty=allow_empty)
     for key, (default, allow_empty) in RUNTIME_KEYS.items()
 }
 # 注意：Modal 要求本地与远程导入脚本时声明的 Modal 对象数量必须完全一致，
@@ -75,9 +79,10 @@ qwen4_image = (
     .entrypoint([])
     .env(
         {
-            "HF_HUB_ENABLE_HF_TRANSFER": "1",
+            "HF_XET_HIGH_PERFORMANCE": "1",
             "HF_HOME": HF_CACHE_DIR,
             "VLLM_CACHE_ROOT": VLLM_CACHE_DIR,
+            "FLASHINFER_WORKSPACE_BASE": f"{VLLM_CACHE_DIR}/flashinfer",
             "VLLM_USE_RUST_FRONTEND": "1",
         }
     )
@@ -122,7 +127,9 @@ def serve():
     gpu_mem_util = _env(
         "GPU_MEMORY_UTILIZATION", RUNTIME_KEYS["GPU_MEMORY_UTILIZATION"][0]
     )
-    fast_boot = _is_true(_env("VLLM_FAST_BOOT", RUNTIME_KEYS["VLLM_FAST_BOOT"][0]))
+    fast_boot = _is_true(
+        _env("MODAL_FAST_BOOT", _env("VLLM_FAST_BOOT", RUNTIME_KEYS["VLLM_FAST_BOOT"][0]))
+    )
     api_key = _env("VLLM_API_KEY", "", allow_empty=True)
 
     cmd = [

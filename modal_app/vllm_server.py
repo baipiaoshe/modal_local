@@ -68,8 +68,13 @@ RUNTIME_KEYS: dict[str, tuple[str, bool]] = {
     "HF_TOKEN": ("", True),
 }
 
+# 避免把自定义开关以 VLLM_ 开头注入容器导致 vLLM 启动报未知环境变量警告
+CONTAINER_KEY_MAP = {
+    "VLLM_FAST_BOOT": "MODAL_FAST_BOOT",
+}
+
 runtime_secret_payload = {
-    key: _env(key, default, allow_empty=allow_empty)
+    CONTAINER_KEY_MAP.get(key, key): _env(key, default, allow_empty=allow_empty)
     for key, (default, allow_empty) in RUNTIME_KEYS.items()
 }
 # 注意：Modal 要求本地与远程导入脚本时声明的 Modal 对象数量必须完全一致，
@@ -89,9 +94,11 @@ vllm_image = (
     )
     .env(
         {
-            "HF_HUB_ENABLE_HF_TRANSFER": "1",
+            "HF_XET_HIGH_PERFORMANCE": "1",
             "HF_HOME": HF_CACHE_DIR,
             "VLLM_CACHE_ROOT": VLLM_CACHE_DIR,
+            # 将 FlashInfer JIT 编译产物持久化到 vllm-cache Volume，避免每次冷启动重编（省 ~2-3 分钟）
+            "FLASHINFER_WORKSPACE_BASE": f"{VLLM_CACHE_DIR}/flashinfer",
         }
     )
 )
@@ -142,7 +149,9 @@ def serve():
     tool_call_parser = _env(
         "TOOL_CALL_PARSER", RUNTIME_KEYS["TOOL_CALL_PARSER"][0], allow_empty=True
     )
-    fast_boot = _is_true(_env("VLLM_FAST_BOOT", RUNTIME_KEYS["VLLM_FAST_BOOT"][0]))
+    fast_boot = _is_true(
+        _env("MODAL_FAST_BOOT", _env("VLLM_FAST_BOOT", RUNTIME_KEYS["VLLM_FAST_BOOT"][0]))
+    )
     api_key = _env("VLLM_API_KEY", "", allow_empty=True)
 
     cmd = [
