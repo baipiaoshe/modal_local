@@ -100,6 +100,8 @@ modal setup
 ```
 会自动打开浏览器授权，完成后认证信息保存在 `~/.modal.toml`。
 
+> **网络提示**：国内网络环境使用 `modal setup` / `modal run` / `modal deploy` 时，**务必开启代理客户端的 TUN 模式（虚拟网卡全局接管）**。仅靠普通系统代理或 `HTTP_PROXY` 环境变量，Modal CLI 的 gRPC 连接通常会连不通或超时。
+
 ### 第 3 步：填写 `.env` 配置
 
 打开 `.env`（由 `setup_env.sh` 自动从 `.env.example` 复制），**部署前至少修改 `VLLM_API_KEY`**：
@@ -245,8 +247,9 @@ docker compose -f docker-compose.open-webui.yml up -d
    - 记得在 Modal Dashboard -> Billing 页面查看实时消费，定期检查活跃 App。
 6. **不要把 `.env` 提交到 GitHub**
    - 本仓库 `.gitignore` 已忽略 `.env`，请永远只把参数模板写在 `.env.example` 里。
-7. **本地网络与代理**
-   - Modal 服务部署在海外机房（美国为主）。如果本地直连 `.modal.run` 较慢或超时，请在运行 `modal` 命令和 `./start_chat.sh` 的终端配置好 `HTTP_PROXY` / `HTTPS_PROXY`。
+7. **本地网络与代理（重要避坑：必须开启 TUN 模式）**
+   - Modal 服务部署在海外机房（美国为主），且 `modal` CLI 底层使用 **gRPC 长连接**与云端通信。
+   - 国内网络环境下，仅设置系统代理或终端 `HTTP_PROXY` / `HTTPS_PROXY` 往往仍会连不通或卡死，**务必在代理客户端中开启 TUN 模式（虚拟网卡模式）**，让终端和本地前端的流量稳定走代理通道。
 
 ---
 
