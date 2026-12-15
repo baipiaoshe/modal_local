@@ -29,7 +29,7 @@ warn()  { echo -e "${YELLOW}[WARN]${NC} $*"; }
 error() { echo -e "${RED}[ERROR]${NC} $*" >&2; }
 
 echo "============================================================"
-echo "  Modal 远程 L4 大模型演示项目 — 本地 Python 环境配置脚本"
+echo "  Modal 远程 L4 大模型 — 本地 Python 环境配置脚本"
 echo "============================================================"
 
 # 1. 查找合适的 Python 3.10+ 解释器
@@ -103,7 +103,7 @@ echo ""
 echo "2) 如未登录 Modal，先完成授权（会弹出浏览器）："
 echo "   modal setup"
 echo ""
-echo "3) 编辑 .env，至少修改 VLLM_API_KEY（防止公网接口被白嫖）："
+echo "3) 编辑 .env，至少修改 VLLM_API_KEY（保护公网接口安全）："
 echo "   nano .env   # 或用 VS Code / Cursor 打开"
 echo ""
 echo "4) 【省钱技巧】先用纯 CPU 容器把模型下载到 Modal Volume（不花 GPU 钱）："

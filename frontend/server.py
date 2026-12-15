@@ -41,7 +41,7 @@ def _normalize_base_url(url: str) -> str:
 
 
 def _get_config() -> dict[str, Any]:
-    # 每次动态重载 .env，方便在视频教程里改完 .env 后无需反复排查缓存
+    # 每次动态重载 .env，修改配置后无需重启即可生效
     load_dotenv(ROOT_DIR / ".env", override=True)
     raw_url = os.environ.get("MODAL_API_BASE_URL", "").strip()
     is_placeholder = (

@@ -21,7 +21,7 @@ services:
       # 自动把 .env 中的 Modal 地址与密钥映射到 Open WebUI 的 OpenAI 连接配置
       - OPENAI_API_BASE_URL=${MODAL_API_BASE_URL}
       - OPENAI_API_KEY=${VLLM_API_KEY:-EMPTY}
-      # 本地演示免登录，方便录视频直接进入聊天界面（公网部署请改为 True！）
+      # 本地使用默认免登录，直接进入聊天界面（公网部署请改为 True！）
       - WEBUI_AUTH=False
       # 禁用内置 Ollama 探测，减少无用报错日志
       - ENABLE_OLLAMA_API=False
