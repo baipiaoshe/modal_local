@@ -68,13 +68,13 @@ RUNTIME_KEYS: dict[str, tuple[str, bool]] = {
     "HF_TOKEN": ("", True),
 }
 
-SECRETS: list[modal.Secret] = []
-if modal.is_local():
-    runtime_secret_payload = {
-        key: _env(key, default, allow_empty=allow_empty)
-        for key, (default, allow_empty) in RUNTIME_KEYS.items()
-    }
-    SECRETS = [modal.Secret.from_dict(runtime_secret_payload)]
+runtime_secret_payload = {
+    key: _env(key, default, allow_empty=allow_empty)
+    for key, (default, allow_empty) in RUNTIME_KEYS.items()
+}
+# 注意：Modal 要求本地与远程导入脚本时声明的 Modal 对象数量必须完全一致，
+# 因此不能把 Secret 定义放在 `if modal.is_local():` 条件块内。
+SECRETS = [modal.Secret.from_dict(runtime_secret_payload)]
 
 # 构建 vLLM 容器镜像（Gemma 4 需 vllm >= 0.19.0；首次部署会自动构建并云端缓存）
 vllm_image = (

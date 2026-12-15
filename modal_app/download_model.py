@@ -34,12 +34,12 @@ DEFAULT_MODEL_NAME = os.environ.get(
 )
 HF_CACHE_DIR = "/root/.cache/huggingface"
 
-# 仅注入 HF_TOKEN（如未填写则为空字典）
+# 始终声明同一个 Secret 对象，确保本地与远程容器的 Modal 依赖数量严格一致
 _secret_dict: dict[str, str] = {}
-if modal.is_local() and os.environ.get("HF_TOKEN"):
+if os.environ.get("HF_TOKEN"):
     _secret_dict["HF_TOKEN"] = os.environ["HF_TOKEN"]
 
-SECRETS = [modal.Secret.from_dict(_secret_dict)] if _secret_dict else []
+SECRETS = [modal.Secret.from_dict(_secret_dict)]
 
 # 轻量纯 CPU 镜像 + hf_transfer 高速多线程下载
 downloader_image = (
