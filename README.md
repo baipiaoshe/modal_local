@@ -261,22 +261,39 @@ docker compose -f docker-compose.open-webui.yml up -d
 
 ---
 
-## 七、常用运维命令速查
+## 七、常用运维与手动停止命令速查
+
+### 1. 手动停止云端与本地服务
 
 ```bash
-# 查看正在运行/已部署的 Modal App
+# 停止并彻底下线 Modal 云端默认服务（Gemma 4）
+modal app stop gemma4-l4-demo
+
+# 如部署了方案 1（Qwen4），停止 Qwen4 服务
+modal app stop qwen4-35b-demo
+
+# 确认已停止（Tasks 为 0 或不再出现在 deployed 列表）
 modal app list
 
-# 实时查看云端 vLLM 容器日志（排查 OOM 或启动进度超好用）
-modal app logs gemma4-l4-demo
-# 或方案 1：
-modal app logs qwen4-35b-demo
+# 停止本地 Open WebUI Docker 容器（如使用了方式 B）
+docker compose -f docker-compose.open-webui.yml down
+```
+- **本地内置聊天前端（`./start_chat.sh`）**：在运行终端按 `Ctrl + C` 即可退出。
+- **网页端停止**：也可进入 Modal Dashboard 对应 App 页面，点击右上角 **Stop app**。
+- **自动缩容说明**：即使不手动 `stop`，超过 `.env` 中 `SCALEDOWN_WINDOW`（默认 180 秒）无新请求时，GPU 容器也会自动缩容到 `Tasks: 0` 停止计费；执行 `modal app stop` 会进一步下线公网 URL，避免被外部继续触发启动。
+
+### 2. 日志排查与缓存查看
+
+```bash
+# 查看最近 100 条云端 vLLM 容器日志（排查 OOM 或冷启动进度）
+modal app logs gemma4-l4-demo --timestamps
+# 实时滚动跟踪日志：
+modal app logs gemma4-l4-demo -f
+# 或查看方案 1（Qwen4）日志：
+modal app logs qwen4-35b-demo --timestamps
 
 # 查看 Volume 中已下载的模型缓存
 modal volume ls hf-cache
-
-# 停止并下线服务
-modal app stop gemma4-l4-demo
 ```
 
 ## License
