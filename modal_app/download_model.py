@@ -2,16 +2,16 @@
 【省钱必备】使用纯 CPU 容器预先将 Hugging Face 模型权重下载到 Modal Volume。
 
 为什么建议先运行本脚本，再部署 GPU 服务？
-1. 大模型权重通常在 8GB~20GB 左右，如果在 GPU 容器里首次下载，等待下载的几分钟都在按 L4 GPU 单价扣费。
+1. 大模型权重通常在 8GB~60GB 左右，如果在 GPU 容器里首次下载，等待下载的几分钟都在按 GPU 单价扣费。
 2. 用纯 CPU 容器下载到持久化 Volume（hf-cache）后，费用几乎可以忽略不计（不到 1 美分）。
-3. 之后 L4 GPU 容器启动时直接从本地挂载的 Volume 读取权重，冷启动速度大幅提升！
+3. 之后 GPU 容器启动时直接从本地挂载的 Volume 读取权重，冷启动速度大幅提升！
 
 使用方式：
-    # 使用 .env 中配置的 MODEL_NAME
+    # 下载 .env 中默认配置的 MODEL_NAME（默认 Google Gemma 4 12B QAT INT4）
     modal run modal_app/download_model.py
 
-    # 或命令行临时指定模型
-    modal run modal_app/download_model.py --model-name Qwen/Qwen3.5-4B
+    # 或命令行临时指定其他模型（例如进阶方案 1 的 Qwen4-35B-A3B-FP8）
+    modal run modal_app/download_model.py --model-name Qwen/Qwen4-35B-A3B-FP8
 """
 
 import os
@@ -29,7 +29,9 @@ if modal.is_local():
     except ImportError:
         pass
 
-DEFAULT_MODEL_NAME = os.environ.get("MODEL_NAME", "Qwen/Qwen3.5-9B")
+DEFAULT_MODEL_NAME = os.environ.get(
+    "MODEL_NAME", "cyankiwi/gemma-4-12B-it-qat-AWQ-INT4"
+)
 HF_CACHE_DIR = "/root/.cache/huggingface"
 
 # 仅注入 HF_TOKEN（如未填写则为空字典）
@@ -51,7 +53,7 @@ downloader_image = (
     )
 )
 
-# 与 vllm_server.py 共享同一个持久化 Volume
+# 与 vllm_server.py / vllm_qwen4_server.py 共享同一个持久化 Volume
 hf_cache_vol = modal.Volume.from_name("hf-cache", create_if_missing=True)
 
 app = modal.App("modal-model-downloader")
@@ -61,7 +63,7 @@ app = modal.App("modal-model-downloader")
     image=downloader_image,
     cpu=4,
     memory=8192,
-    timeout=30 * 60,
+    timeout=45 * 60,
     volumes={HF_CACHE_DIR: hf_cache_vol},
     secrets=SECRETS,
 )
@@ -91,4 +93,7 @@ def main(model_name: str = DEFAULT_MODEL_NAME):
     print(f"准备预下载模型到 Modal Volume (hf-cache): {model_name}")
     path = download_weights.remote(model_name)
     print(f"全部完成！云端缓存路径: {path}")
-    print("下一步请运行: modal deploy modal_app/vllm_server.py")
+    if "Qwen4" in model_name or "qwen4" in model_name:
+        print("下一步请运行: modal deploy modal_app/vllm_qwen4_server.py")
+    else:
+        print("下一步请运行: modal deploy modal_app/vllm_server.py")

@@ -1,10 +1,13 @@
 # Modal 远程 L4 算力 + 本地开源 AI 聊天前端（视频教程演示项目）
 
-本项目演示如何白嫖 / 高效利用 **Modal 免费账号每月 $30 算力额度**，在云端 **NVIDIA L4 (24GB 显存)** 上按秒计费部署开源大模型（`vLLM` OpenAI 兼容 API），并在**本地电脑**通过开源 AI 聊天机器人前端流畅对话。
+本项目演示如何高效利用 **Modal 免费账号每月 $30 算力额度**，在云端 **NVIDIA L4 (24GB 显存)** 上按秒计费部署 Google 2026 年重磅开源模型 **Gemma 4**（`vLLM` OpenAI 兼容 API），并在**本地电脑**通过开源 AI 聊天机器人前端流畅对话。
+
+同时项目也内置了 **进阶方案 1（`Qwen/Qwen4-35B-A3B-FP8`）** 的专用服务端脚本与切换指南，方便你在同一套前端下按需切换体验最新 Qwen4！
 
 - **无人对话时自动缩容到 0（0 元计费）**
-- **L4 单卡约 $0.80/小时**，$30 免费额度可累计实际推理 **~37 小时**
-- 内置 **零 Docker 开箱即用的本地开源聊天前端**（支持流式输出、Markdown 代码高亮、Qwen3.5 深度思考折叠、实时 TTFT / tokens/s 速度显示）
+- **默认方案（L4 24GB + Gemma 4 12B INT4）**：约 $0.80/小时，$30 免费额度可累计实际推理 **~37 小时**
+- **进阶方案（A100-80GB / L40S + Qwen4-35B-A3B-FP8）**：约 $1.95~$2.50/小时，$30 可跑 **12~15 小时**（录 10 分钟演示仅约 $0.35~$0.42）
+- 内置 **零 Docker 开箱即用的本地开源聊天前端**（支持流式输出、Markdown 代码高亮、**Gemma 4 / Qwen4 深度思考折叠**、实时 TTFT / tokens/s 速度显示）
 - 同时提供 **Open WebUI 一键 Docker Compose 配置**，以及 Cherry Studio / Chatbox 接入指南
 
 ---
@@ -12,7 +15,7 @@
 ## 一、架构一览
 
 ```text
-[本地浏览器]  ──►  [本地 FastAPI 代理 / Open WebUI]  ──(HTTPS + Bearer Key)──►  [Modal 云端 L4 + vLLM]
+[本地浏览器]  ──►  [本地 FastAPI 代理 / Open WebUI]  ──(HTTPS + Bearer Key)──►  [Modal 云端 GPU + vLLM]
                                                                                      │
                                                                                      ▼
                                                                              [Modal Volume: hf-cache]
@@ -21,26 +24,26 @@
 
 ---
 
-## 二、常见疑问：L4 (24GB) 能跑 `Qwen4-35B-A3B` 吗？推荐什么模型？
+## 二、常见疑问：L4 (24GB) 能跑 `Qwen4-35B-A3B` 吗？为什么默认推荐 Gemma 4？
 
 ### 1. 为什么单张 L4 跑不动原生 `Qwen/Qwen4-35B-A3B`？
 
 很多同学看到 `A3B`（每次推理仅激活 3B 参数）以为小显存就能跑，这是 **MoE（混合专家）模型最常见的误区**：
 
 - **激活参数（3B）决定计算速度，总参数决定显存占用！**
-- `Qwen/Qwen4-35B-A3B`（2026 年 12 月发布）不仅有 **35B 总参数**，还带有约 **20B 的 N-gram 嵌入表（Engram Table）** 与 2B MTP 模块：
+- `Qwen/Qwen4-35B-A3B`（2026 年 12 月发布）不仅有 **35B 总参数**，还带有约 **20.5GB 的 N-gram 嵌入表（Engram Table）** 与 2B MTP 模块：
   - 原生 **BF16**：约需 **88GB+ 显存**
-  - 官方 **FP8**：权重约 **40GB** + N-gram 嵌入表约 **20.5GB** ≈ **60GB+ 显存**
+  - 官方 **FP8**：权重约 **~40GB 显存** + N-gram 嵌入表约 **20.5GB**（可卸载到宿主机内存）
 - 单张 **NVIDIA L4 只有 24GB 显存**，用 `vLLM` 直接加载会立刻 **OOM（显存溢出）**。
-- 如果你想体验 `Qwen4-35B-A3B`，建议把 `.env` 中的 `MODAL_GPU` 改为 `A100-80GB`（约 $2.50/小时）或 `H100`（约 $3.95/小时），或改用支持内存/SSD 卸载的 `llama.cpp` 方案。
+- 如果你想用 Modal 跑 `Qwen/Qwen4-35B-A3B-FP8`，请直接看本文 **[第五节：进阶方案 1（A100-80GB / L40S 跑 Qwen4-35B-A3B-FP8）](#五进阶方案-1升级-a100-80gb--l40s-运行最新-qwen4-35b-a3b-fp8)**。
 
-### 2. L4 (24GB) 推荐的新款低参数模型（按需在 `.env` 一键切换）
+### 2. L4 (24GB) 推荐的新款热门模型（默认已配好 Gemma 4）
 
-| 模型仓库 ID (`MODEL_NAME`) | 精度 / 显存占用 | 上下文建议 (`MAX_MODEL_LEN`) | 特点与适用场景 |
+| 模型仓库 ID (`MODEL_NAME`) | 显存占用 | 上下文建议 (`MAX_MODEL_LEN`) | 特点与适用场景 |
 | :--- | :--- | :--- | :--- |
-| **`Qwen/Qwen3.5-9B`**（默认） | BF16 约 18GB（配合 `--language-model-only`） | `8192` ~ `16384` | **2026 新一代混合架构（Gated DeltaNet + 注意力）**，推理与代码能力强，原生支持深度思考模式 |
-| **`Qwen/Qwen3.5-4B`** | BF16 约 8~9GB | `32768` | **冷启动最快、显存最富裕**，适合教程快速演示或超长上下文 |
-| **`Qwen/Qwen3-8B-FP8`** | FP8 约 9~10GB | `32768` | **高性价比吞吐**，充分利用 L4 (Ada 架构) 原生 FP8 Tensor Core，生成速度更快（注：需把 `LANGUAGE_MODEL_ONLY=false`） |
+| **`cyankiwi/gemma-4-12B-it-qat-AWQ-INT4`**（**默认**） | ~9GB | `32768` | **Google Gemma 4 12B 官方 QAT 4-bit 量化版**，Apache 2.0 开源、**免申请 HF Gated 协议**、原生深度思考 + 工具调用、L4 显存极充裕且推理飞快 |
+| **`google/gemma-4-E4B-it`** | BF16 ~9GB | `32768` | Google Gemma 4 官方轻量边缘多模态版，极速冷启动（需先在 HF 网页点同意协议并在 `.env` 填 `HF_TOKEN`） |
+| **`bg-digitalservices/Gemma-4-26B-A4B-it-NVFP4`** | ~16.5GB | `8192` ~ `16384` | Gemma 4 26B MoE（4B 激活）4-bit 压缩版，在 L4 上体验 MoE 架构 |
 
 ---
 
@@ -48,13 +51,14 @@
 
 ```text
 modal_local/
-├── .env.example                    # 环境变量模板（含详细中文注释）
+├── .env.example                    # 环境变量模板（含方案 2 默认配置 + 方案 1 进阶配置）
 ├── requirements.txt                # 本地 Python 依赖
 ├── setup_env.sh                    # 一键配置本地 Python 虚拟环境脚本
 ├── start_chat.sh                   # 一键启动本地开源聊天前端脚本
 ├── modal_app/
 │   ├── download_model.py           # 【省钱技巧】纯 CPU 容器预下载权重到 Modal Volume
-│   └── vllm_server.py              # Modal L4 GPU + vLLM OpenAI 兼容服务端
+│   ├── vllm_server.py              # 【默认方案】L4 GPU + vLLM (>=0.19) 跑 Google Gemma 4
+│   └── vllm_qwen4_server.py        # 【进阶方案 1】A100-80GB / L40S + 官方 qwen4 镜像跑 Qwen4-35B-A3B-FP8
 ├── scripts/
 │   └── test_api.py                 # 终端连通性 + 首字延迟 (TTFT) + 吞吐测速脚本
 ├── frontend/
@@ -65,7 +69,7 @@ modal_local/
 
 ---
 
-## 四、保姆级部署与运行步骤
+## 四、默认方案部署步骤（L4 24GB + Google Gemma 4 12B INT4）
 
 ### 第 1 步：克隆项目并初始化本地 Python 环境
 
@@ -93,9 +97,12 @@ modal setup
 打开 `.env`（由 `setup_env.sh` 自动从 `.env.example` 复制），**部署前至少修改 `VLLM_API_KEY`**：
 
 ```dotenv
+MODAL_APP_NAME=gemma4-l4-demo
 MODAL_GPU=L4
-MODEL_NAME=Qwen/Qwen3.5-9B
-SERVED_MODEL_NAME=qwen3.5-9b
+MODEL_NAME=cyankiwi/gemma-4-12B-it-qat-AWQ-INT4
+SERVED_MODEL_NAME=gemma-4-12b
+REASONING_PARSER=gemma4
+TOOL_CALL_PARSER=gemma4
 VLLM_API_KEY=sk-换成你自己的复杂随机密钥
 SCALEDOWN_WINDOW=180
 ```
@@ -106,8 +113,6 @@ SCALEDOWN_WINDOW=180
 modal run modal_app/download_model.py
 ```
 - 模型会下载并持久化到 Modal 的 `hf-cache` Volume 中，全程不占 GPU，花费不到 1 美分。
-- 如果想切换成更轻量的 `Qwen3.5-4B`，可先改 `.env` 或执行：
-  `modal run modal_app/download_model.py --model-name Qwen/Qwen3.5-4B`
 
 ### 第 5 步：部署 L4 GPU 推理服务到 Modal
 
@@ -122,12 +127,12 @@ modal run modal_app/download_model.py
 
 终端会输出类似下面的公网地址：
 ```text
-✓ Created web function serve => https://你的workspace--qwen-l4-demo-serve.modal.run
+✓ Created web function serve => https://你的workspace--gemma4-l4-demo-serve.modal.run
 ```
 
 把该地址 **末尾加上 `/v1`** 填回本地 `.env` 的 `MODAL_API_BASE_URL`：
 ```dotenv
-MODAL_API_BASE_URL=https://你的workspace--qwen-l4-demo-serve.modal.run/v1
+MODAL_API_BASE_URL=https://你的workspace--gemma4-l4-demo-serve.modal.run/v1
 ```
 
 ### 第 6 步：命令行验证接口与测速（可选但推荐）
@@ -135,7 +140,7 @@ MODAL_API_BASE_URL=https://你的workspace--qwen-l4-demo-serve.modal.run/v1
 ```bash
 python scripts/test_api.py
 ```
-首次请求会唤醒 L4 容器（约 40~120 秒），完成后会打印流式输出、首字延迟（TTFT）和生成速度（tokens/s）。
+首次请求会唤醒 L4 容器（约 40~120 秒），完成后会打印流式输出、Gemma 4 思考过程、首字延迟（TTFT）和生成速度（tokens/s）。
 
 ### 第 7 步：启动本地开源 AI 聊天机器人前端
 
@@ -147,8 +152,8 @@ python scripts/test_api.py
 浏览器打开：**http://127.0.0.1:7860**
 
 支持功能：
-- 顶部实时显示 Modal L4 在线/休眠状态 + 一键唤醒按钮
-- Qwen3.5 `<think>` 深度思考过程自动折叠展示（侧边栏可一键开关）
+- 顶部实时显示 Modal GPU 在线/休眠状态 + 一键唤醒按钮
+- **Gemma 4 / Qwen4 深度思考过程自动折叠展示**（侧边栏可一键开关思考模式）
 - 每条回复下方展示 **首字延迟 TTFT / 生成速度 tokens/s / 总耗时**
 - 本地 FastAPI 代理转发，**API Key 绝不暴露在前端页面**
 
@@ -164,26 +169,72 @@ docker compose -f docker-compose.open-webui.yml up -d
 在客户端新建 **OpenAI 兼容渠道**，填入以下三项即可：
 - **API Base URL**：`.env` 中的 `MODAL_API_BASE_URL`（以 `/v1` 结尾）
 - **API Key**：`.env` 中的 `VLLM_API_KEY`
-- **模型 ID**：`.env` 中的 `SERVED_MODEL_NAME`（默认 `qwen3.5-9b`）
+- **模型 ID**：`.env` 中的 `SERVED_MODEL_NAME`（默认 `gemma-4-12b`）
 
 ---
 
-## 五、本地接 Modal 的核心注意事项（视频教程避坑清单）
+## 五、进阶方案 1：升级 `A100-80GB` / `L40S` 运行最新 `Qwen4-35B-A3B-FP8`
+
+如果你想在视频里加一个彩蛋/对比环节，或者直接体验 2026 年 12 月刚发布的 **`Qwen/Qwen4-35B-A3B-FP8`**（原生 100 万上下文 MoE），项目已经内置了专用的 `modal_app/vllm_qwen4_server.py`，**无需改代码，只需 3 步切换**：
+
+### 算力成本与显卡选型参考（$30 免费月额度）
+
+| 显卡 (`QWEN4_GPU`) | 显存 | 参考单价 | $30 可跑时长 | 适用说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| **`A100-80GB`**（推荐） | 80 GB | ~$2.50 / 小时 | **~12 小时** | 权重占 ~40GB，**剩余 40GB 给 KV Cache，最稳不 OOM**；录 10 分钟演示仅约 $0.42 |
+| **`L40S`** | 48 GB | ~$1.95 / 小时 | **~15 小时** | 权重占 ~40GB，仅余 ~8GB 给 KV Cache，务必把 `QWEN4_MAX_MODEL_LEN` 限制在 `8192`~`16384` |
+
+*(脚本已自动向 Modal 申请 `memory=65536` 即 **64GB 宿主机内存**，并开启 `--engram-config.cpu_offload true`，把 20.5GB N-gram 嵌入表卸载到主存。)*
+
+### 切换步骤
+
+1. **用纯 CPU 容器预下载 `Qwen4-35B-A3B-FP8`（约 60GB，务必先下载避免白烧 A100 费用）**：
+   ```bash
+   modal run modal_app/download_model.py --model-name Qwen/Qwen4-35B-A3B-FP8
+   ```
+
+2. **确认 `.env` 底部的方案 1 参数并部署专用 Qwen4 服务**：
+   ```dotenv
+   QWEN4_APP_NAME=qwen4-35b-demo
+   QWEN4_GPU=A100-80GB            # 预算更紧可改 L40S，同时把下方 MAX_MODEL_LEN 改小到 8192
+   QWEN4_MODEL_NAME=Qwen/Qwen4-35B-A3B-FP8
+   QWEN4_SERVED_MODEL_NAME=qwen4-35b-a3b
+   QWEN4_MAX_MODEL_LEN=32768
+   ```
+   执行部署（会自动拉取官方 Day-0 镜像 `vllm/vllm-openai:qwen4`）：
+   ```bash
+   modal deploy modal_app/vllm_qwen4_server.py
+   ```
+
+3. **更新 `.env` 中的前端连接地址与模型名，无缝复用同一套本地前端**：
+   ```dotenv
+   MODAL_API_BASE_URL=https://你的workspace--qwen4-35b-demo-serve.modal.run/v1
+   SERVED_MODEL_NAME=qwen4-35b-a3b
+   MODAL_GPU=A100-80GB
+   ```
+   然后直接运行 `python scripts/test_api.py` 或 `./start_chat.sh` 即可体验 Qwen4-35B-A3B！演示完毕记得停掉服务节省额度：
+   ```bash
+   modal app stop qwen4-35b-demo
+   ```
+
+---
+
+## 六、本地接 Modal 的核心注意事项（视频教程避坑清单）
 
 1. **冷启动时间与客户端超时（最容易踩坑）**
-   - Modal 在空闲超过 `SCALEDOWN_WINDOW` 后会缩容到 0；下次请求需要重新拉起容器并把 18GB 权重加载到 L4 显存，通常耗时 **40~120 秒**。
-   - 很多第三方前端默认 HTTP 超时只有 30 秒，会导致首次对话直接报 Timeout！请务必把客户端超时调大到 **180~300 秒**（本项目内置前端已默认设为 300 秒），或录屏前先点一下「检测 / 唤醒云端 L4」。
+   - Modal 在空闲超过 `SCALEDOWN_WINDOW` 后会缩容到 0；下次请求需要重新拉起容器并把权重加载到显存，通常耗时 **40~120 秒**（Qwen4-35B 约 60~150 秒）。
+   - 很多第三方前端默认 HTTP 超时只有 30 秒，会导致首次对话直接报 Timeout！请务必把客户端超时调大到 **180~300 秒**（本项目内置前端已默认设为 300 秒），或录屏前先点一下「检测 / 唤醒云端 GPU」。
 2. **一定要设置 `VLLM_API_KEY` 防白嫖**
    - `modal deploy` 生成的 `.modal.run` 地址是**公网可访问**的。如果不设 `--api-key`，网址一旦出现在视频画面里，任何人都可以直接调你的接口，几小时就能把你的 $30 额度刷光！
-   - 录完教程后建议在 Modal 控制台把演示 App 停掉（`modal app stop qwen-l4-demo`）或轮换密钥。
+   - 录完教程后建议停掉演示 App（`modal app stop gemma4-l4-demo`）或轮换密钥。
 3. **绝对不要用 GPU 容器下载权重**
-   - 首次下载 18GB 模型可能耗时 3~5 分钟；先跑 `modal run modal_app/download_model.py`（纯 CPU），再跑 `vllm_server.py`（L4 GPU），可以省下大量无谓的 GPU 计费，并避免下载期间 `startup_timeout` 超时。
-4. **合理控制 `SCALEDOWN_WINDOW` 守住 $30 免费额度**
+   - 先跑 `modal run modal_app/download_model.py`（纯 CPU），再跑 `vllm_server.py` / `vllm_qwen4_server.py`，可以省下大量无谓的 GPU 计费，并避免下载期间 `startup_timeout` 超时。
+4. **Gemma 4 官方仓库的 Gated 权限说明**
+   - 本项目默认使用的 `cyankiwi/gemma-4-12B-it-qat-AWQ-INT4` 为 Apache 2.0 社区封装量化版，**无需填写 `HF_TOKEN` 即可直接下载**。
+   - 如果你改用 `google/gemma-4-*` 官方仓库，必须先登录 Hugging Face 在对应模型页点击同意协议，并把 Token 填入 `.env` 的 `HF_TOKEN`。
+5. **合理控制 `SCALEDOWN_WINDOW` 守住 $30 免费额度**
    - 录视频时建议设为 `180`~`300` 秒（避免讲两句话容器就休眠又要冷启动）；日常自己玩设为 `60` 秒即可。
-   - 记得在 Modal Dashboard -> Billing 页面查看实时消费，免费版用完 $30 会停止调用，不绑卡一般不会产生超额账单，但仍建议定期检查活跃 App。
-5. **显存与 `vLLM` 版本注意事项**
-   - `Qwen3.5-9B` 属于原生多模态混合架构，必须使用 **`vllm>=0.17.0`**，且在 24GB L4 上建议开启 `LANGUAGE_MODEL_ONLY=true`（省下视觉编码器显存）并将 `MAX_MODEL_LEN` 控制在 `8192`~`16384`。
-   - 开启 `VLLM_FAST_BOOT=true`（`--enforce-eager`）可显著减少冷启动时间，非常适合按需 Serverless 演示；如果你追求极限吞吐且容器常驻，可改为 `false`。
+   - 记得在 Modal Dashboard -> Billing 页面查看实时消费，定期检查活跃 App。
 6. **不要把 `.env` 提交到 GitHub**
    - 本仓库 `.gitignore` 已忽略 `.env`，请永远只把参数模板写在 `.env.example` 里。
 7. **本地网络与代理**
@@ -191,20 +242,22 @@ docker compose -f docker-compose.open-webui.yml up -d
 
 ---
 
-## 六、常用运维命令速查
+## 七、常用运维命令速查
 
 ```bash
 # 查看正在运行/已部署的 Modal App
 modal app list
 
 # 实时查看云端 vLLM 容器日志（排查 OOM 或启动进度超好用）
-modal app logs qwen-l4-demo
+modal app logs gemma4-l4-demo
+# 或方案 1：
+modal app logs qwen4-35b-demo
 
 # 查看 Volume 中已下载的模型缓存
 modal volume ls hf-cache
 
 # 停止并下线演示服务（录完教程防扣费）
-modal app stop qwen-l4-demo
+modal app stop gemma4-l4-demo
 ```
 
 ## License

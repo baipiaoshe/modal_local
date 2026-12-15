@@ -1,10 +1,11 @@
 """
-Modal 远程 L4 GPU + vLLM OpenAI 兼容推理服务。
+Modal 远程 L4 GPU + vLLM OpenAI 兼容推理服务（默认跑 Google Gemma 4 12B INT4）。
 
 特点：
 - 使用单张 NVIDIA L4 (24GB 显存)，按秒计费，闲置超过 SCALEDOWN_WINDOW 自动缩容到 0（不扣费）
+- 默认运行 Google 最新开源的 Gemma 4（cyankiwi/gemma-4-12B-it-qat-AWQ-INT4），显存仅占 ~9GB，稳跑 32K 上下文
 - 挂载持久化 Volume（hf-cache & vllm-cache），避免每次冷启动重复下载权重
-- 完整兼容 OpenAI `/v1/chat/completions` 和 `/v1/models` 接口，可直接对接 Open WebUI / Cherry Studio / 本项目内置前端
+- 完整兼容 OpenAI `/v1/chat/completions` 和 `/v1/models` 接口，原生支持 Gemma 4 思考模式与工具调用解析
 - 自动读取本地 `.env` 参数并通过 Modal Secret 安全注入容器（修改模型或参数无需重建镜像）
 
 常用命令：
@@ -45,7 +46,7 @@ def _env(key: str, default: str, allow_empty: bool = False) -> str:
 
 
 # 部署期静态配置（决定 App 名、GPU 规格和缩容窗口）
-MODAL_APP_NAME = _env("MODAL_APP_NAME", "qwen-l4-demo")
+MODAL_APP_NAME = _env("MODAL_APP_NAME", "gemma4-l4-demo")
 MODAL_GPU = _env("MODAL_GPU", "L4")
 SCALEDOWN_WINDOW = int(_env("SCALEDOWN_WINDOW", "180"))
 
@@ -53,13 +54,15 @@ SCALEDOWN_WINDOW = int(_env("SCALEDOWN_WINDOW", "180"))
 # 同时不把 VLLM_API_KEY / HF_TOKEN 写死进 Docker 镜像层。
 # (默认值, 是否允许在 .env 中显式留空)
 RUNTIME_KEYS: dict[str, tuple[str, bool]] = {
-    "MODEL_NAME": ("Qwen/Qwen3.5-9B", False),
-    "SERVED_MODEL_NAME": ("qwen3.5-9b", False),
-    "MAX_MODEL_LEN": ("8192", False),
+    "MODEL_NAME": ("cyankiwi/gemma-4-12B-it-qat-AWQ-INT4", False),
+    "SERVED_MODEL_NAME": ("gemma-4-12b", False),
+    "MAX_MODEL_LEN": ("32768", False),
     "GPU_MEMORY_UTILIZATION": ("0.90", False),
+    "QUANTIZATION": ("auto", True),
     "KV_CACHE_DTYPE": ("auto", False),
     "LANGUAGE_MODEL_ONLY": ("true", False),
-    "REASONING_PARSER": ("qwen3", True),
+    "REASONING_PARSER": ("gemma4", True),
+    "TOOL_CALL_PARSER": ("gemma4", True),
     "VLLM_FAST_BOOT": ("true", False),
     "VLLM_API_KEY": ("", True),
     "HF_TOKEN": ("", True),
@@ -73,16 +76,16 @@ if modal.is_local():
     }
     SECRETS = [modal.Secret.from_dict(runtime_secret_payload)]
 
-# 构建 vLLM 容器镜像（首次部署会自动构建并云端缓存，后续部署秒级完成）
+# 构建 vLLM 容器镜像（Gemma 4 需 vllm >= 0.19.0；首次部署会自动构建并云端缓存）
 vllm_image = (
     modal.Image.from_registry(
         "nvidia/cuda:12.8.0-devel-ubuntu22.04", add_python="3.12"
     )
     .entrypoint([])
     .uv_pip_install(
-        "vllm>=0.17.0",
+        "vllm>=0.19.0",
         "huggingface-hub[hf_transfer]>=0.30.0",
-        "transformers>=4.51.0",
+        "transformers>=4.53.0",
     )
     .env(
         {
@@ -126,12 +129,18 @@ def serve():
     gpu_mem_util = _env(
         "GPU_MEMORY_UTILIZATION", RUNTIME_KEYS["GPU_MEMORY_UTILIZATION"][0]
     )
+    quantization = _env(
+        "QUANTIZATION", RUNTIME_KEYS["QUANTIZATION"][0], allow_empty=True
+    )
     kv_cache_dtype = _env("KV_CACHE_DTYPE", RUNTIME_KEYS["KV_CACHE_DTYPE"][0])
     language_model_only = _is_true(
         _env("LANGUAGE_MODEL_ONLY", RUNTIME_KEYS["LANGUAGE_MODEL_ONLY"][0])
     )
     reasoning_parser = _env(
         "REASONING_PARSER", RUNTIME_KEYS["REASONING_PARSER"][0], allow_empty=True
+    )
+    tool_call_parser = _env(
+        "TOOL_CALL_PARSER", RUNTIME_KEYS["TOOL_CALL_PARSER"][0], allow_empty=True
     )
     fast_boot = _is_true(_env("VLLM_FAST_BOOT", RUNTIME_KEYS["VLLM_FAST_BOOT"][0]))
     api_key = _env("VLLM_API_KEY", "", allow_empty=True)
@@ -156,6 +165,9 @@ def serve():
         "info",
     ]
 
+    if quantization and quantization.lower() != "auto":
+        cmd.extend(["--quantization", quantization])
+
     if kv_cache_dtype and kv_cache_dtype.lower() != "auto":
         cmd.extend(["--kv-cache-dtype", kv_cache_dtype])
 
@@ -164,6 +176,9 @@ def serve():
 
     if reasoning_parser:
         cmd.extend(["--reasoning-parser", reasoning_parser])
+
+    if tool_call_parser:
+        cmd.extend(["--enable-auto-tool-choice", "--tool-call-parser", tool_call_parser])
 
     if fast_boot:
         # 跳过 CUDA Graph 捕获，换取更快的 Serverless 冷启动

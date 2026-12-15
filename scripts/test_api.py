@@ -5,7 +5,7 @@
     在打开聊天机器人前端之前，先在终端快速验证：
     1. MODAL_API_BASE_URL 与 VLLM_API_KEY 是否配置正确
     2. Modal L4 容器冷启动是否成功
-    3. 流式输出、Qwen3.5 思考内容、首字延迟 (TTFT) 和吞吐速度 (tokens/s)
+    3. 流式输出、Gemma 4 / Qwen4 思考内容、首字延迟 (TTFT) 和吞吐速度 (tokens/s)
 
 运行方式：
     python scripts/test_api.py
@@ -34,7 +34,7 @@ def main():
         base_url = f"{base_url}/v1"
 
     api_key = os.environ.get("VLLM_API_KEY", "").strip() or "EMPTY"
-    model = os.environ.get("SERVED_MODEL_NAME", "qwen3.5-9b").strip()
+    model = os.environ.get("SERVED_MODEL_NAME", "gemma-4-12b").strip()
     timeout = float(os.environ.get("REQUEST_TIMEOUT", "300"))
 
     prompt = (

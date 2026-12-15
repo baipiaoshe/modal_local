@@ -483,7 +483,7 @@
     <div class="settings-panel">
       <div class="section-label">推理参数</div>
       <div class="setting-row">
-        <label for="chkThinking">深度思考模式 (Qwen3.5)</label>
+        <label for="chkThinking">深度思考模式 (Gemma 4 / Qwen4)</label>
         <input type="checkbox" id="chkThinking" checked />
       </div>
       <div class="setting-row">
@@ -511,7 +511,7 @@
         <span class="badge" id="modelBadge">模型: 加载中...</span>
         <span class="badge" id="gpuBadge">GPU: L4</span>
       </div>
-      <button class="btn-wake" id="btnWake">检测 / 唤醒云端 L4</button>
+      <button class="btn-wake" id="btnWake">检测 / 唤醒云端 GPU</button>
     </header>
 
     <section class="messages" id="messages"></section>
@@ -536,7 +536,7 @@
       { tag: "算力科普", text: "用通俗易懂的语言对比 NVIDIA L4 (24GB) 和 H100 (80GB) 在部署开源大模型时的区别。" }
     ];
 
-    let appConfig = { model: "qwen3.5-9b", gpu: "L4", configured: false };
+    let appConfig = { model: "gemma-4-12b", gpu: "L4", configured: false };
     let sessions = loadSessions();
     let currentSessionId = sessions[0]?.id || createSession().id;
     let isGenerating = false;
@@ -759,7 +759,7 @@
       }
 
       elWake.disabled = true;
-      setStatus("cold", wake ? "正在唤醒 Modal L4 容器（请耐心等待）..." : "正在探测 Modal 状态...");
+      setStatus("cold", wake ? `正在唤醒 Modal ${appConfig.gpu} 容器（请耐心等待）...` : "正在探测 Modal 状态...");
       try {
         const res = await fetch(`/api/health?wake=${wake ? "true" : "false"}`);
         const data = await res.json();

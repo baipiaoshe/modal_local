@@ -53,9 +53,11 @@ def _get_config() -> dict[str, Any]:
         "base_url": _normalize_base_url(raw_url),
         "is_configured": not is_placeholder,
         "api_key": os.environ.get("VLLM_API_KEY", "").strip(),
-        "model": os.environ.get("SERVED_MODEL_NAME", "qwen3.5-9b").strip()
-        or "qwen3.5-9b",
-        "model_repo": os.environ.get("MODEL_NAME", "Qwen/Qwen3.5-9B").strip(),
+        "model": os.environ.get("SERVED_MODEL_NAME", "gemma-4-12b").strip()
+        or "gemma-4-12b",
+        "model_repo": os.environ.get(
+            "MODEL_NAME", "cyankiwi/gemma-4-12B-it-qat-AWQ-INT4"
+        ).strip(),
         "gpu": os.environ.get("MODAL_GPU", "L4").strip(),
         "scaledown_window": int(os.environ.get("SCALEDOWN_WINDOW", "180") or "180"),
         "timeout": float(os.environ.get("REQUEST_TIMEOUT", "300") or "300"),
@@ -181,7 +183,7 @@ async def chat_proxy(request: Request):
         "stream_options": {"include_usage": True},
     }
 
-    # 兼容 Qwen3 / Qwen3.5 思考模式开关（vLLM chat_template_kwargs）
+    # 兼容 Gemma 4 / Qwen4 / Qwen3 思考模式开关（vLLM chat_template_kwargs）
     if isinstance(enable_thinking, bool):
         payload["chat_template_kwargs"] = {"enable_thinking": enable_thinking}
 
