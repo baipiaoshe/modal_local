@@ -135,15 +135,20 @@ modal run modal_app/download_model.py
   modal serve modal_app/vllm_server.py
   ```
 
-终端会输出类似下面的公网地址：
+终端会输出类似下面的部署结果，请复制 **`Created Function serve` 下方以 `.modal.run` 结尾** 的那条链接：
 ```text
-✓ Created web function serve => https://你的workspace--gemma4-l4-demo-serve.modal.run
+✓ Created objects.
+├── ✓ Uploaded .../modal_app/vllm_server.py
+└── ✓ Created Function serve
+    └── https://xxxx--gemma4-l4-demo-serve.us-east.modal.run (unauthenticated)
+✓ App deployed in 151.883s! 🎉
 ```
 
-把该地址 **末尾加上 `/v1`** 填回本地 `.env` 的 `MODAL_API_BASE_URL`：
+把该地址 **末尾加上 `/v1`** 填回本地 `.env` 的 `MODAL_API_BASE_URL`（**注意：不要误填成 `https://modal.com/apps/...` 控制台管理页面链接**）：
 ```dotenv
-MODAL_API_BASE_URL=https://你的workspace--gemma4-l4-demo-serve.modal.run/v1
+MODAL_API_BASE_URL=https://xxxx--gemma4-l4-demo-serve.us-east.modal.run/v1
 ```
+*(终端显示的 `(unauthenticated)` 指 Modal 网关本身未加鉴权，实际接口访问已由我们在 `.env` 中设置的 `VLLM_API_KEY` 保护。)*
 
 ### 第 6 步：命令行验证接口与测速（可选但推荐）
 
@@ -250,6 +255,9 @@ docker compose -f docker-compose.open-webui.yml up -d
 7. **本地网络与代理（重要避坑：必须开启 TUN 模式）**
    - Modal 服务部署在海外机房（美国为主），且 `modal` CLI 底层使用 **gRPC 长连接**与云端通信。
    - 国内网络环境下，仅设置系统代理或终端 `HTTP_PROXY` / `HTTPS_PROXY` 往往仍会连不通或卡死，**务必在代理客户端中开启 TUN 模式（虚拟网卡模式）**，让终端和本地前端的流量稳定走代理通道。
+8. **不要把 Modal 控制台 URL 当成 API 地址**
+   - `modal deploy` 会输出控制台链接（`https://modal.com/apps/...`）和函数接口链接（`Created Function serve` 下方的 `https://...modal.run`）。
+   - `.env` 的 `MODAL_API_BASE_URL` 必须填 **`https://...modal.run/v1`**（可能包含区域子域名如 `.us-east.modal.run`），填控制台链接会返回 HTML 页面导致 OpenAI SDK 解析报错。
 
 ---
 

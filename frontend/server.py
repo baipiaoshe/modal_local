@@ -49,9 +49,13 @@ def _get_config() -> dict[str, Any]:
         or "your-workspace" in raw_url
         or "你的workspace" in raw_url
     )
+    is_dashboard_url = "modal.com/apps/" in raw_url or (
+        "://modal.com" in raw_url and ".modal.run" not in raw_url
+    )
     return {
         "base_url": _normalize_base_url(raw_url),
         "is_configured": not is_placeholder,
+        "is_dashboard_url": is_dashboard_url,
         "api_key": os.environ.get("VLLM_API_KEY", "").strip(),
         "model": os.environ.get("SERVED_MODEL_NAME", "gemma-4-12b").strip()
         or "gemma-4-12b",
@@ -113,6 +117,14 @@ async def check_modal_health(wake: bool = False):
                 "message": "尚未在 .env 中填写 MODAL_API_BASE_URL",
             },
         )
+    if cfg["is_dashboard_url"]:
+        return JSONResponse(
+            status_code=200,
+            content={
+                "status": "error",
+                "message": "填错了地址：请填 `Created Function serve` 下方以 `.modal.run` 结尾的链接 (+ /v1)，不要填 `modal.com/apps/...` 控制台地址",
+            },
+        )
 
     probe_timeout = cfg["timeout"] if wake else 6.0
     t0 = time.perf_counter()
@@ -162,6 +174,11 @@ async def chat_proxy(request: Request):
         raise HTTPException(
             status_code=400,
             detail="请先在 .env 中填写部署 Modal 后生成的 MODAL_API_BASE_URL",
+        )
+    if cfg["is_dashboard_url"]:
+        raise HTTPException(
+            status_code=400,
+            detail="MODAL_API_BASE_URL 填成了 Modal 控制台网页地址（modal.com/apps/...），请改为 `Created Function serve` 下方以 `.modal.run` 结尾的地址并加上 `/v1`",
         )
 
     body = await request.json()

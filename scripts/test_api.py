@@ -30,6 +30,14 @@ def main():
         print("[ERROR] 请先部署 Modal 服务，并将生成的 URL (+ /v1) 填入 .env 中的 MODAL_API_BASE_URL")
         sys.exit(1)
 
+    if "modal.com/apps/" in base_url or (
+        "://modal.com" in base_url and ".modal.run" not in base_url
+    ):
+        print("[ERROR] MODAL_API_BASE_URL 填成了 Modal 控制台网页地址，而非推理接口地址！")
+        print("        请复制 `modal deploy` 输出中 `Created Function serve` 下方以 `.modal.run` 结尾的链接，并在末尾加上 `/v1`。")
+        print("        正确示例：https://xxxx--gemma4-l4-demo-serve.us-east.modal.run/v1")
+        sys.exit(1)
+
     if not base_url.endswith("/v1"):
         base_url = f"{base_url}/v1"
 
