@@ -71,6 +71,14 @@ modal_local/
 
 ## 四、默认方案部署步骤（L4 24GB + Google Gemma 4 12B INT4）
 
+### 运行环境要求
+
+- **操作系统（`.sh` 一键脚本）**：支持 **macOS**（Apple Silicon / Intel）、**Linux**（Ubuntu / Debian / CentOS / Arch 等）及 **Windows WSL2**。
+  - *Ubuntu / Debian 精简环境若未安装 `uv`，使用标准 `venv` 前可能需要先执行 `sudo apt install python3-venv`。*
+  - *原生 Windows（PowerShell / CMD）不支持直接执行 `.sh` 脚本，建议使用 WSL2，或手动执行 `python -m venv .venv`、`.venv\Scripts\activate`、`pip install -r requirements.txt` 后运行 Python 脚本（所有 Python 代码本身跨平台）。*
+- **Python 版本**：`Python 3.10` 及以上（推荐 `3.11` / `3.12`，如已安装 `uv` 脚本会自动调用加速）。
+- **Modal 账号**：免费注册即可获得每月 $30 算力额度（[modal.com](https://modal.com)）。
+
 ### 第 1 步：克隆项目并初始化本地 Python 环境
 
 ```bash
